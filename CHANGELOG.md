@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-11-30
+
+### Fixed
+
+- Under heavy load, the buttons that open a form on the map pages (route settings, add stops, territories…) could do nothing, or show an error in the browser console. They now try once more if the form has not opened, and say so if it still cannot open. Confirming a route, CSV exports and custom selection actions are not sent twice; when their reply is lost, the map reloads and tells you to check it.
+
 ## [1.1.4] - 2026-11-28
 
 ### Fixed
