@@ -928,6 +928,25 @@ The interface is in English, Japanese, German, French, Spanish, Italian, Brazili
 
 Map data © OpenStreetMap contributors; map tiles by OpenFreeMap (or the service you choose). MapLibre GL JS is bundled under the BSD-3-Clause license.
 
+## Content Security Policy (CSP nonce)
+
+If your app sends a Content Security Policy without `'unsafe-inline'` in `script-src` and gives each response a nonce with Laravel's `Vite::useCspNonce()` (in a middleware, before the page is rendered), the plugin's inline scripts carry that nonce, so nothing is blocked. This is the small script that registers the plugin's Alpine components early on every panel page. Livewire and Filament add the same nonce to their own scripts. Without a nonce, the plugin outputs exactly the same HTML as before.
+
+```php
+use Illuminate\Support\Facades\Vite;
+
+// In a middleware, before $next($request):
+Vite::useCspNonce();
+
+$response = $next($request);
+$response->headers->set(
+    'Content-Security-Policy',
+    "script-src 'self' 'nonce-".Vite::cspNonce()."' 'unsafe-eval'",
+);
+```
+
+Keep `'unsafe-eval'`: the Alpine.js bundled with Livewire evaluates `x-data` and `x-on` expressions with `new Function`.
+
 ## Support
 
 Questions before or after buying: [warpui.com/support](https://warpui.com/support?plugin=map).
