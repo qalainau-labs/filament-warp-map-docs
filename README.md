@@ -16,6 +16,8 @@ Draw around a group of customers and add them to a technician's day, put the day
 - [Your models on the map](#your-models-on-the-map)
 - [A map for any table](#a-map-for-any-table)
 - [The map page](#the-map-page)
+- [Address search](#address-search)
+- [Select by drive time](#select-by-drive-time)
 - [Visits due: color the places by their visit cycle](#visits-due-color-the-places-by-their-visit-cycle)
 - [Territories](#territories)
 - [Plans: try a new split before you use it](#plans-try-a-new-split-before-you-use-it)
@@ -26,6 +28,7 @@ Draw around a group of customers and add them to a technician's day, put the day
 - [Road distances: OSRM or Google](#road-distances-osrm-or-google)
 - [Finding positions from addresses](#finding-positions-from-addresses)
 - [Map tiles](#map-tiles)
+- [Map controls](#map-controls)
 - [In your own forms, pages and tables](#in-your-own-forms-pages-and-tables)
 - [An area field: draw a polygon or a circle](#an-area-field-draw-a-polygon-or-a-circle)
 - [With Warp Scheduler](#with-warp-scheduler)
@@ -163,6 +166,40 @@ Territories::getUrl(['plan' => $plan->id]);                               // /ad
 
 ## Your models on the map
 
+`streetViewLink(bool|Closure $condition = true)` adds **Open in Street View** to place popups on the map page and table map. It is off by default; pass `false` to turn it off or a record callback to enable it per place:
+
+```php
+MapLocation::make()
+    ->streetViewLink(fn (Customer $record) => $record->is_outdoor);
+```
+
+This only opens Google's Street View page in a new tab. No API key is required, and imagery may not be available at every location. Places without latitude or longitude have no link.
+
+### Let people fix a position by dragging the pin
+
+A few percent of positions found from addresses can be off. Let authorized people correct them directly from a place popup with **Move pin**, drag the pin, and choose **Save position**. **Cancel** or Escape discards the change.
+
+```php
+public static function mapLocation(): MapLocation
+{
+    return MapLocation::make()
+        ->latitude('lat')->longitude('lng')
+        ->address('address')
+        ->movable(fn (Customer $record) => auth()->user()->can('update', $record))
+        ->movedAtColumn('position_moved_at');
+}
+```
+
+`movable(bool|Closure $condition = true)` is off by default. Call `movable()` to enable it, pass `false` to disable it, or pass a callback receiving the record to decide per place. With either `movable()` or a callback, when the model has a policy, only people allowed to update the record can move its pin. The callback can only restrict this further. Without a policy, movement follows the value or callback result. People with read-only access to the map page cannot move pins. In a table map, only records within the table's filters, search and tenant scope can be moved.
+
+`movedAtColumn(?string $column)` optionally records when someone moved a pin. Add a nullable timestamp column to your own table in a migration:
+
+```php
+$table->timestamp('position_moved_at')->nullable();
+```
+
+When this timestamp is non-null, an address-only change preserves the manually corrected position. Set the timestamp back to `null` to allow automatic lookup on subsequent address changes again. Without `movedAtColumn()`, an address-only change looks up the position again, as before. Creation and `warp-map:geocode` keep their existing behavior of looking up missing positions only.
+
 Every option of `MapLocation`:
 
 ```php
@@ -180,6 +217,7 @@ MapLocation::make()
     ->visitEvery('visit_every_days', soon: 7)  // the visit cycle in days; see "Visits due"
     ->lastVisitedAt('last_serviced_at')        // optional: your own column for the last visit (or lastVisitsUsing(), see "Visits due")
     ->measure('revenue', 'annual_revenue', 'Revenue', '£')     // summed per territory; also usable to balance the split
+    ->streetViewLink()  // optional Google Street View link in the map popup
     ->url(fn (Customer $c) => CustomerResource::getUrl('view', ['record' => $c]))  // "Open" in the map popup
     ->query(fn (Builder $query) => $query->where('active', true))  // which records belong on the map
     ->searchable(['name', 'postcode'])     // columns searched in "Add places" on the routes page
@@ -290,6 +328,93 @@ The filter options and the value you get in `query()` are the keys of `options()
 With `measure()` on a model, **Weight by** lists your measures next to *Number of places*: choose *Revenue* and the red moves to where the money is. A place counts as its value divided by the average value of the places shown, so the map is as bright as the plain one, just distributed differently; one giant customer counts at most four times the average and cannot paint the whole map. The choice is remembered in the browser. The heatmap needs nothing set up: it is drawn by MapLibre from the places already on the map.
 
 The map shows up to 50,000 places at once (`->maxPoints()`). When there are more, it says so; use the filters to see the rest.
+
+## Select by drive time
+
+A place 10 km away across a river or mountain may take an hour to reach. Delivery and service coverage is often better expressed in minutes than distance. Enable drive time selection to choose visible places reachable from a point on the map:
+
+```php
+use Qalainau\FilamentWarpMap\Routing\Routing;
+
+FilamentWarpMapPlugin::make()
+    ->routing(Routing::osrm('https://osrm.example.com'))
+    ->selectByTravelTime(minutes: [10, 20, 30, 60], maxPoints: 500);
+```
+
+Choose **Near → Drive time**, select a duration, then click the origin on the map. The selected places are ordered by travel time. Unreachable places are excluded. Changing the duration checks again; distance selection remains available.
+
+`selectByTravelTime(bool $condition = true, array $minutes = [10, 15, 20, 30, 45, 60], int $maxPoints = 1000)` is off by default. Only integer minutes from 1 to 600 are retained, sorted and deduplicated; an empty valid list throws `InvalidArgumentException`. `maxPoints` is clamped to 1–5000.
+
+OSRM or Google road routing is required. The default straight-line driver cannot provide drive times. Google charges for each destination checked; reduce `maxPoints` to control cost. Searches are limited to ten per user per minute, and results use the routing cache (`cacheFor()`). Service failures report that times are unavailable. They do not select places using a straight-line estimate.
+
+Custom road drivers can opt in without changing `RoutingDriver`:
+
+```php
+use Qalainau\FilamentWarpMap\Routing\RoutingDriver;
+use Qalainau\FilamentWarpMap\Routing\TravelTimesFrom;
+
+class MyDriver implements RoutingDriver, TravelTimesFrom
+{
+    // Also implement matrix(), path(), followsRoads() and name().
+    // followsRoads() must return true.
+
+    public function durationsFrom(array $from, array $to): array
+    {
+        // $from and $to coordinates use [latitude, longitude].
+        // Return integer seconds (null for no road), preserving $to keys.
+        // Throw RoutingException when the service cannot answer.
+        return $this->service->durationsFrom($from, $to);
+    }
+}
+
+// ->routing(Routing::using(new MyDriver))->selectByTravelTime()
+```
+
+## Address search
+
+Check a new customer's address on the map before registering them. Enable a separate address search below the search for your own places:
+
+```php
+FilamentWarpMapPlugin::make()
+    ->addressSearch()
+```
+
+Submit an address or place name with Enter or the search button. The map flies to the result and shows a pin. **Select places near here** selects your existing places within the currently chosen radius. Closing the popup leaves the pin on the map; clearing the address input removes it. Address search is off by default and is hidden when `geocoding(false)` is set.
+
+To offer **Add Customer here**, configure a create URL on that location type. Types without a callback do not show a create link. Build the URL on the server and apply your app's creation permissions in the callback and resource:
+
+```php
+MapLocation::make()
+    ->label('Customer', 'Customers')
+    // ... your existing location configuration
+    ->createUrl(fn (float $lat, float $lng, string $address) => CustomerResource::getUrl('create', [
+        'lat' => $lat,
+        'lng' => $lng,
+        'address' => $address,
+    ]))
+```
+
+On your resource's creation page, accept the query values as defaults for your app's own fields. For example, a `CreateCustomer` page using `LocationField::make()->latitude('lat')->longitude('lng')` and an address field named `street` can fill them after the parent mounts the form:
+
+```php
+public function mount(): void
+{
+    parent::mount();
+
+    if (request()->query('lat') !== null && request()->query('lng') !== null) {
+        $this->form->fill([
+            ...$this->data,
+            'lat' => request()->query('lat'),
+            'lng' => request()->query('lng'),
+            'street' => request()->query('address'),
+        ]);
+    }
+}
+```
+
+Adapt the field names and defaults to your form, and keep its normal coordinate validation and creation authorization. `LocationField` groups two coordinate fields, so fill those fields rather than giving the component an array default.
+
+Search uses the panel's existing `geocoding()` configuration and its tenant-specific remembered results. The public Nominatim service permits one request per second, so an uncached search can take about a second while waiting its turn. Each user may submit up to 20 searches per minute, including searches served from remembered results. No additional API service is required.
 
 ## Visits due: color the places by their visit cycle
 
@@ -665,6 +790,41 @@ use Qalainau\FilamentWarpMap\Tiles;
 
 `font()` must name a font of the style's `glyphs` (the numbers on clusters and territory names use it).
 
+### Let people switch styles (map / satellite)
+
+Offer a choice of map styles on map pages, table maps and dashboard widgets:
+
+```php
+FilamentWarpMapPlugin::make()
+    ->tileChoices([
+        'map' => Tiles::openFreeMap(),
+        'photo' => Tiles::raster(
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            attribution: 'Esri, Maxar, Earthstar Geographics',
+            maxZoom: 19,
+        ),
+    ]);
+```
+
+**Check the terms of use for Esri World Imagery before using this example. For production, use tiles covered by your own agreement, such as MapTiler satellite.**
+
+`map` and `photo` have translated labels. For other keys, the default label is a headline (`street_dark` becomes “Street Dark”). Set your own label with `->label('Terrain')`, or use `->label(fn () => __('maps.terrain'))` to translate it. Keys must contain 1–32 lowercase letters, digits, underscores or hyphens; each value must be a `Tiles` instance. Invalid choices throw `InvalidArgumentException`.
+
+The selected style is remembered in the browser on that device. Each map reads the saved choice when it opens; maps already open do not synchronize. Without a saved, valid choice, the first style is used. `tileChoices()` takes precedence over `tiles()`. Location fields and infolist entries use only the first style, without a switch. One choice also has no switch; `tileChoices([])` clears the choices and returns to `tiles()` or the default OpenFreeMap style. Omitting `tileChoices()` keeps the existing map.
+
+## Map controls
+
+Enable optional controls on map pages, table maps and dashboard maps:
+
+```php
+FilamentWarpMapPlugin::make()
+    ->mapControls(['fullscreen', 'scale']);
+```
+
+`mapControls(array $controls)` defaults to `[]`. Supported names are `fullscreen` and `scale`; duplicates are removed and controls use that order. Unknown names throw `InvalidArgumentException`. The scale follows `distanceUnit('km')` or `distanceUnit('mi')`. Form fields keep their existing controls.
+
+Full screen keeps the map toolbar visible and uses the browser's Fullscreen API, which may not work in Safari on iPhone.
+
 ## In your own forms, pages and tables
 
 **A location field in a form** — find the position from the address fields of the same form, then drag the pin to the exact place:
@@ -947,6 +1107,20 @@ $response->headers->set(
 
 Keep `'unsafe-eval'`: the Alpine.js bundled with Livewire evaluates `x-data` and `x-on` expressions with `new Function`.
 
+## Troubleshooting
+
+### `php artisan warp:doctor`
+
+If something does not work after installing or updating, run:
+
+```bash
+php artisan warp:doctor
+```
+
+It checks every Warp plugin in your app at once and changes nothing: the installed versions and whether Filament and Livewire meet each plugin's minimum, whether `php artisan filament:assets` was run after the last update, whether all Warp migrations have run, saved rows that a tenant panel cannot see, and the queue (the `sync` driver, failed Warp jobs). It exits with code 1 when it finds an error, so you can also run it after a deploy. Add `--json` for a machine-readable report. `php artisan about` also shows a short "Warp" section (versions and assets).
+
+When you contact support, please paste the output.
+
 ## Support
 
 Questions before or after buying: [warpui.com/support](https://warpui.com/support?plugin=map).
@@ -954,3 +1128,15 @@ Questions before or after buying: [warpui.com/support](https://warpui.com/suppor
 ## License
 
 Warp Map is a commercial plugin. See [LICENSE.md](LICENSE.md).
+
+## Save the map as an image / print
+
+Enable PNG downloads and printing for meeting materials or a paper copy of a customer's assigned territory:
+
+```php
+FilamentWarpMapPlugin::make()->exportImage();
+```
+
+The map page and table map gain **Save image** and **Print** buttons. They capture the current map, including points, territory shapes and selected ranges drawn on the map, with the page heading, local date, visible legend and attribution on a white footer. Hidden layers stay hidden. Printing uses the current window.
+
+Numbered markers on route pages are outside this feature; these buttons appear only on the map page and table map. Everything runs in the browser, with no server image generation. Raster tile servers must allow CORS or saving is blocked; OpenFreeMap and MapTiler support image export. If a style blocks export, select another map style. The feature is disabled by default; `exportImage(false)` disables it again.

@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-05
+
+### Added
+
+- Grouped writes expose a hidden `warp_change` Laravel Context with a source and shared operation UUID for other audit packages (owen-it, spatie), without adding a dependency or changing default output.
+- Opt-in selection by drive time with OSRM or Google, configurable minutes and destination limits, cached results and per-user rate limiting.
+- Opt-in PNG image saving and printing on the map page and table map with visible legends, page heading, date and attribution via `exportImage()`.
+- Opt-in address search on the map page with tenant-specific remembered results, nearby selection and per-location `createUrl()` links.
+- Opt-in draggable pins with saved positions, per-record permissions (only people allowed to update the record, when the model has a policy) and optional protection from address-based geocoding via `MapLocation::movable()` and `movedAtColumn()`.
+- Opt-in map / satellite style switching with `tileChoices()`, translated or custom labels, and browser persistence.
+- Opt-in full screen and scale controls with `mapControls(['fullscreen', 'scale'])`.
+- Optional per-record Google Street View links in map and table popups with `MapLocation::streetViewLink()`; no API key required.
+- `php artisan warp:doctor` checks the installed Warp plugins in one go without changing anything: versions, the Filament and Livewire minimums, assets that were not published with `php artisan filament:assets`, migrations that have not run, saved rows without a tenant, and the queue. `php artisan about` shows a short "Warp" section. With several Warp plugins installed there is still one command and one section.
+- Smooth scrolling stops when the device asks for reduced motion, and focus rings and selected states stay visible with Windows high contrast (forced colors) and the increase contrast setting: they are drawn with lines instead of colors and shadows only. Nothing changes for other users.
+
+### Fixed
+
+- With OSRM, places within about a metre of the prime meridian or the equator (for example around Greenwich) made the road service refuse the request, because a coordinate like -0.0000123 was sent as `-1.2E-5`; routes then quietly fell back to straight-line estimates. Coordinates are now always sent as plain decimals.
+
 ## [1.3.0] - 2026-12-03
 
 ### Added
