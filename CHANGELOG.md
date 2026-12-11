@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-11
+
+### Fixed
+
+- When the stylesheets do not reach the page (for example `php artisan filament:assets` was not run after an update), a map no longer grows taller and taller (up to 4,096px) while the page is open. The map's canvas now places itself, so the browser no longer reports “ResizeObserver loop” errors hundreds of times.
+
 ## [1.5.0] - 2026-12-07
 
 ### Added
