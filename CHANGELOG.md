@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.3] - 2026-12-13
+
+### Fixed
+
+- `php artisan migrate` no longer stops with “no such table: warp_map_assignments” when one of your own data migrations saves or deletes a model that uses `HasLocation`. The Warp Map tables are created after your app's migrations, so while they don't exist yet, saving skips the territory assignment (there are no territories to match) and deleting skips removing it (there is nothing to remove). With a `sync` queue, finding the position of an address also skips the address cache until its table exists. Outside migrations nothing changes.
+
 ## [1.5.2] - 2026-12-13
 
 ### Fixed
