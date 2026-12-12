@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-13
+
+### Fixed
+
+- The day field on the Routes and My route pages was the browser's own date input, so it showed the day the browser's way (“12/14/2026”, “2026/12/14”) instead of the panel's language, and looked different from the date in the “Add to route” window (“Dec 14, 2026”). Both pages now use the same Filament date picker as that window. The ‹ › buttons and Today move it too.
+- On the map page with `exportImage()`, the toolbar no longer drops “Print” onto a second line on a 1280px screen. When the toolbar is narrow, Save image and Print show only their icons (their names stay in the tooltip and for screen readers).
+- PHP 8.5: a map without tile choices no longer raises the deprecation “Using null as an array offset” every time the map settings are read.
+
 ## [1.5.1] - 2026-12-11
 
 ### Fixed
