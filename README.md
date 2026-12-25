@@ -579,6 +579,10 @@ A plan does not change anything until you adopt it. Switch between the territori
 
 **How the automatic split works.** Places are grouped by postal district (the part before the space for UK codes, the first three digits of Japanese codes, the whole code otherwise), so a district is never cut in two. The districts are then split in two along the longer side (east–west or north–south) where the weights are equal, again and again until there are as many groups as you asked for. The result is a set of postal-code territories you can rename, give an owner, and fine-tune. Places without a postal code are grouped by position instead, and get a drawn shape.
 
+### Two people at once
+
+A save writes only what you changed, so it does not undo a colleague’s work: **Edit** on a territory, **Rename** on a plan, **Route settings** and the **Note** of a visit keep what you left alone. If you both changed the same field, or a colleague changed a shape while you were looking at the older one, nothing is saved and a message tells you.
+
 ## Routes
 
 **Routes** shows the day's people on the left with their number of visits, the distance and the time they are back. Pick a person to see their route; the URL keeps the date and the person (`?date=2026-11-05&person=3`), so you can link to it.

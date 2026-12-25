@@ -5,7 +5,18 @@ All notable changes to `qalainau/filament-warp-map` will be documented in this f
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.6.0] - 2026-12-25
+
+Run `php artisan filament:assets` after this update.
+
+### Changed
+
+- Saving **Edit** on a territory, **Rename** on a plan, **Route settings** or the **Note** of a visit on *My route* writes only the fields you changed. Before, every field was written back, which undid what a colleague had changed after you opened the window. If you both changed the same field, nothing is saved, a message names the field and your input stays in the window; close it and open it again to see the current values.
+- **Save the shape** is refused when someone else changed that territory’s shape after your page read it. Your drawing stays on the map. Press **Cancel** to see their shape, then draw again.
+
+### Fixed
+
+- Adopting a plan is now all or nothing. Before, if it stopped while places were being moved to their new territories, the territories had already been replaced.
 
 ## [1.5.3] - 2026-12-13
 
