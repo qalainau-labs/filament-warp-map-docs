@@ -5,6 +5,27 @@ All notable changes to `qalainau/filament-warp-map` will be documented in this f
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [1.7.0] - 2026-12-26
+
+Run `php artisan filament:assets` after this update.
+
+### Security
+
+- A signed-in user who could open the boundary import of the Territories page could get the address of another file on the same storage disk. The field now takes only a file you upload.
+- On a shared browser, the filters and hidden territories of one person are no longer applied for the next person.
+- A KML file that would use too much memory when opened is refused.
+- Some crafted KML files that could keep the server busy are refused, and the points of a file are counted while it is read. Files from Google Earth, Google My Maps and GIS tools are read as before.
+
+### Changed
+
+- The view of the map remembered by the browser (hidden types and territories, filters, heat map) is reset once after this update.
+
+### Fixed
+
+- Adopting a plan with a date that ends in a line break is now ignored like any other invalid date, instead of showing an error page.
+
 ## [1.6.0] - 2026-12-25
 
 Run `php artisan filament:assets` after this update.
